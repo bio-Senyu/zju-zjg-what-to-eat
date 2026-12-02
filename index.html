@@ -2661,7 +2661,7 @@
       <div class="top-actions">
         <button id="openSwipeTopBtn" class="icon-pill-btn gold-pill" type="button">
           <span>🎴</span>
-          <span>左右滑选 10% SSR</span>
+          <span id="openSwipeTopBtnText">左右滑选 10% SSR</span>
         </button>
         <label class="scheme-select-wrap" title="切换已保存的转盘方案">
           <span>📋 方案</span>
@@ -2743,19 +2743,19 @@
         <div class="control-tips">
           <span>🎯 <b>长按中心按钮</b>往复蓄力，松手即转</span>
           <span>👆 <b>直接划动盘面</b>按手速双向甩转</span>
-          <span>👑 <b>金红大格</b>为固定 10% 概率 SSR</span>
+          <span id="ssrWheelTip">👑 <b>金红大格</b>为固定 10% 概率 SSR</span>
           <span class="kb-only">⌨️ 也可长按 <kbd>Space</kbd> 蓄力</span>
         </div>
       </section>
 
       <!-- Right: SSR Spotlight + Exclusion & Mode Panel -->
       <aside class="card panel-card" aria-label="SSR推荐与排除面板">
-        <!-- Today's 10% SSR Spotlight -->
+        <!-- Today's Dynamic SSR Spotlight -->
         <div class="ssr-spotlight" id="ssrSpotlight">
           <div class="ssr-spotlight-top">
             <span class="ssr-spotlight-tag">
               <span>👑 今日转盘推荐</span>
-              <span class="ssr-badge">SSR · 10%</span>
+              <span class="ssr-badge" id="ssrSpotBadge">SSR · 10%</span>
             </span>
             <span style="font-size:11.5px;font-weight:700;color:#9A5518;" id="dbCountMini">杭州美食库 62 家</span>
           </div>
@@ -2911,12 +2911,12 @@
             </button>
             <button id="btnSwipePick" class="swipe-action-btn btn-pick-ssr" type="button">
               <span>👑</span>
-              <span>右滑设为 SSR (10%)</span>
+              <span id="btnSwipePickText">右滑设为 SSR (10%)</span>
             </button>
           </div>
 
           <div class="swipe-kb-hint">
-            轻点卡片或位置条打开高德地图导航 · 拖拽卡片或按 <kbd>←</kbd> 跳过 / <kbd>→</kbd> 设为 10% SSR / <kbd>Z</kbd> 反悔
+            轻点卡片或位置条打开高德地图导航 · 拖拽卡片或按 <kbd>←</kbd> 跳过 / <kbd>→</kbd> 设为 <span id="swipeHintProb">10%</span> SSR / <kbd>Z</kbd> 反悔
           </div>
         </div>
 
@@ -4249,6 +4249,18 @@
         return scheme.items.find(it => it.id === 'ssr_feast') || scheme.items.find(it => it.isSSR) || null;
       }
 
+      function getCurrentSSRProb(scheme = getCurrentScheme()) {
+        const ssrItem = getPrimarySSRItem(scheme);
+        if (ssrItem && typeof ssrItem.fixedProb === 'number' && ssrItem.fixedProb > 0) {
+          return ssrItem.fixedProb;
+        }
+        return 0.10;
+      }
+
+      function getCurrentSSRPctText(scheme = getCurrentScheme()) {
+        return formatPct(getCurrentSSRProb(scheme));
+      }
+
       function resolveLinksForWheelItem(item) {
         if (!item) return null;
         if (item.foodId) {
@@ -4296,7 +4308,10 @@
           targetCatId = ssrCat.id;
         }
 
-        const newSSR = buildSSRWheelItemFromFood(food, 0.10);
+        const keepProb = existingSSR && typeof existingSSR.fixedProb === 'number' && existingSSR.fixedProb > 0
+          ? existingSSR.fixedProb
+          : 0.10;
+        const newSSR = buildSSRWheelItemFromFood(food, keepProb);
         newSSR.categoryId = targetCatId;
 
         const nonSSRItems = s.items.filter(it => !it.isSSR);
@@ -4309,7 +4324,7 @@
         rebuildSegments(false);
         if (!silent) {
           playWinSound(false);
-          showToast(`👑 已将「${food.name}」设为今日 10% SSR！`);
+          showToast(`👑 已将「${food.name}」设为今日 ${formatPct(keepProb)} SSR！`);
         }
       }
 
@@ -4497,11 +4512,14 @@
       const brandSubtitle = document.getElementById('brandSubtitle');
       const schemeSelect = document.getElementById('schemeSelect');
       const openSwipeTopBtn = document.getElementById('openSwipeTopBtn');
+      const openSwipeTopBtnText = document.getElementById('openSwipeTopBtnText');
       const openSwipePanelBtn = document.getElementById('openSwipePanelBtn');
       const quickRandomSSRBtn = document.getElementById('quickRandomSSRBtn');
       const openEditorBtn = document.getElementById('openEditorBtn');
       const panelEditBtn = document.getElementById('panelEditBtn');
 
+      const ssrWheelTip = document.getElementById('ssrWheelTip');
+      const ssrSpotBadge = document.getElementById('ssrSpotBadge');
       const ssrSpotEmoji = document.getElementById('ssrSpotEmoji');
       const ssrSpotName = document.getElementById('ssrSpotName');
       const ssrSpotMeta = document.getElementById('ssrSpotMeta');
@@ -4584,6 +4602,8 @@
       const btnSwipeSkip = document.getElementById('btnSwipeSkip');
       const btnSwipeUndo = document.getElementById('btnSwipeUndo');
       const btnSwipePick = document.getElementById('btnSwipePick');
+      const btnSwipePickText = document.getElementById('btnSwipePickText');
+      const swipeHintProb = document.getElementById('swipeHintProb');
 
       // Food DB Manager DOM
       const dbVersionBadge = document.getElementById('dbVersionBadge');
@@ -5178,9 +5198,11 @@
       // ============================================================
       function renderHeaderAndSchemeSelect() {
         const s = getCurrentScheme();
+        const pctText = getCurrentSSRPctText(s);
         brandIcon.textContent = s.icon || '🎯';
         brandTitle.textContent = s.name;
-        brandSubtitle.textContent = s.subtitle || '点击“编辑内容 / 方案”可自由增删改转盘内容';
+        const rawSub = s.subtitle || '点击“编辑内容 / 方案”可自由增删改转盘内容';
+        brandSubtitle.textContent = rawSub.replace(/左右滑选定\s*[\d.]+%\s*SSR/, `左右滑选定 ${pctText} SSR`);
         document.title = `${s.name} · 必吃榜美食大转盘`;
 
         schemeSelect.innerHTML = '';
@@ -5194,16 +5216,32 @@
       }
 
       function renderSSRSpotlight() {
+        const s = getCurrentScheme();
+        const pctText = getCurrentSSRPctText(s);
         const bcbCount = state.foodDb.filter(isBichibangFood).length;
         dbCountMini.textContent = `杭州美食库 ${state.foodDb.length} 家（含必吃榜 ${bcbCount} 家）`;
         dbTabCount.textContent = String(state.foodDb.length);
         dbVersionBadge.textContent = `内置版 v${FOOD_DB_VERSION} · 共 ${state.foodDb.length} 家`;
 
+        // Sync dynamic SSR probability across spotlight, header button, wheel tip, and swipe modal
+        if (ssrSpotBadge) ssrSpotBadge.textContent = `SSR · ${pctText}`;
+        if (openSwipeTopBtnText) openSwipeTopBtnText.textContent = `左右滑选 ${pctText} SSR`;
+        if (openSwipePanelBtn) openSwipePanelBtn.textContent = `🎴 左右滑选一家设为 SSR (${pctText})`;
+        if (quickRandomSSRBtn) quickRandomSSRBtn.title = `从美食库直接随机换一家作为 ${pctText} SSR`;
+        if (ssrWheelTip) ssrWheelTip.innerHTML = `👑 <b>金红大格</b>为固定 ${pctText} 概率 SSR`;
+        if (btnSwipePickText) btnSwipePickText.textContent = `右滑设为 SSR (${pctText})`;
+        if (swipeHintProb) swipeHintProb.textContent = pctText;
+        if (sceneRainBtn) sceneRainBtn.title = `只留校内食堂 + ${pctText} SSR`;
+        if (sceneOutBtn) sceneOutBtn.title = `只留校外 + ${pctText} SSR`;
+        if (s.subtitle && /左右滑选定\s*[\d.]+%\s*SSR/.test(s.subtitle)) {
+          brandSubtitle.textContent = s.subtitle.replace(/左右滑选定\s*[\d.]+%\s*SSR/, `左右滑选定 ${pctText} SSR`);
+        }
+
         const ssrItem = getPrimarySSRItem();
         if (!ssrItem) {
           ssrSpotEmoji.textContent = '🎴';
           ssrSpotName.textContent = '尚未选定今日 SSR';
-          ssrSpotMeta.innerHTML = '<span>点下方左右滑卡挑一家放进 10% SSR 格</span>';
+          ssrSpotMeta.innerHTML = `<span>点下方左右滑卡挑一家放进 ${pctText} SSR 格</span>`;
           ssrSpotLinks.innerHTML = '';
           return;
         }
@@ -5424,10 +5462,11 @@
 
         const dishesHtml = (food.dishes || []).map(d => `<span class="food-dish-pill">🍽️ ${d}</span>`).join('');
         const distText = formatZjgDistance(food.distance || DISTANCE_BY_ID[food.id]);
+        const ssrPctText = getCurrentSSRPctText();
 
         card.innerHTML = `
           <div class="swipe-stamp skip">SKIP 跳过</div>
-          <div class="swipe-stamp pick">★ 设为 10% SSR</div>
+          <div class="swipe-stamp pick">★ 设为 ${ssrPctText} SSR</div>
           <div class="food-card-hero">
             <div class="food-card-emoji">${food.emoji || '🍽️'}</div>
             <div class="food-card-sources">${sourcesHtml}</div>
@@ -5598,9 +5637,10 @@
       function renderSwipeDeck() {
         const matchedCount = getFilteredFoodList().length;
         const remain = state.swipeDeck.length;
+        const ssrPctText = getCurrentSSRPctText();
 
         deckCounterText.textContent = remain > 0
-          ? `剩余 ${remain} / ${matchedCount} 家待滑 · 点卡片跳地图导航，右滑设 10% SSR`
+          ? `剩余 ${remain} / ${matchedCount} 家待滑 · 点卡片跳地图导航，右滑设 ${ssrPctText} SSR`
           : `当前筛选共 ${matchedCount} 家已全部滑完`;
 
         btnSwipeSkip.disabled = remain === 0;
@@ -6553,7 +6593,7 @@
             return;
           }
           s.excludedIds = s.items.filter(it => !canteenIds.has(it.id)).map(it => it.id);
-          showToast('🌧️ 下雨不去校外：已仅保留校内食堂 + 10% SSR！');
+          showToast(`🌧️ 下雨不去校外：已仅保留校内食堂 + ${getCurrentSSRPctText(s)} SSR！`);
         } else if (scene === 'out') {
           const outIds = new Set(s.items.filter(it => it.categoryId !== 'canteen').map(it => it.id));
           if (outIds.size === 0) {
@@ -6561,7 +6601,7 @@
             return;
           }
           s.excludedIds = s.items.filter(it => !outIds.has(it.id)).map(it => it.id);
-          showToast('🎉 周末出校嗨：已排除食堂，专注校外 + 10% SSR！');
+          showToast(`🎉 周末出校嗨：已排除食堂，专注校外 + ${getCurrentSSRPctText(s)} SSR！`);
         }
         playToggleSound(false);
         saveState();
@@ -7103,6 +7143,13 @@
               pctInput.max = '50';
               pctInput.step = '0.5';
               pctInput.value = String(Math.round((item.fixedProb || 0.10) * 1000) / 10);
+              pctInput.addEventListener('input', () => {
+                const v = parseFloat(pctInput.value);
+                if (!Number.isNaN(v) && v >= 0.5 && v <= 50) {
+                  item.fixedProb = v / 100;
+                  syncLiveFromEditor();
+                }
+              });
               pctInput.addEventListener('change', () => {
                 let v = parseFloat(pctInput.value);
                 if (Number.isNaN(v)) v = 10;
