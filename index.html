@@ -575,6 +575,76 @@
       box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.26), 0 6px 20px rgba(239, 68, 68, 0.18);
     }
 
+    /* Prominent Big Wheel Reset Button */
+    .wheel-reset-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 13px 18px;
+      border-radius: 16px;
+      border: 2px solid #F3BC84;
+      background: linear-gradient(135deg, #FFF5E6 0%, #FFE8CC 100%);
+      color: #B45309;
+      font-size: 15.5px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(180, 83, 9, 0.12);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+    }
+
+    .wheel-reset-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 22px rgba(217, 119, 6, 0.2);
+      border-color: #F59E0B;
+    }
+
+    .wheel-reset-btn:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+
+    .wheel-reset-btn.has-excluded {
+      border-color: #EA580C;
+      background: linear-gradient(135deg, #FF8E47 0%, #EF5B3C 100%);
+      color: #FFFFFF;
+      box-shadow: 0 10px 24px rgba(239, 91, 60, 0.3);
+    }
+
+    .wheel-reset-btn.has-excluded:hover:not(:disabled) {
+      box-shadow: 0 14px 28px rgba(239, 91, 60, 0.38);
+      border-color: #DC2626;
+    }
+
+    .wheel-reset-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .wheel-reset-icon {
+      font-size: 18px;
+      line-height: 1;
+      font-weight: 900;
+    }
+
+    .wheel-reset-badge {
+      padding: 2.5px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 11.8px;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.82);
+      color: #B45309;
+      white-space: nowrap;
+    }
+
+    .wheel-reset-btn.has-excluded .wheel-reset-badge {
+      background: rgba(255, 255, 255, 0.24);
+      color: #FFFBEB;
+      border: 1px solid rgba(255, 255, 255, 0.42);
+    }
+
     .power-fill.crit-full {
       background: linear-gradient(90deg, #FDE047 0%, #F59E0B 35%, #EF4444 75%, #FDE047 100%);
       background-size: 200% 100%;
@@ -2740,6 +2810,13 @@
           </div>
         </div>
 
+        <!-- Prominent Big Reset Button -->
+        <button id="wheelResetBtn" class="wheel-reset-btn" type="button" title="一键恢复所有已排除的选项并还原排布">
+          <span class="wheel-reset-icon" aria-hidden="true">↺</span>
+          <span id="wheelResetText">一键重置 · 恢复全部选项</span>
+          <span id="wheelResetBadge" class="wheel-reset-badge">全部就绪</span>
+        </button>
+
         <div class="control-tips">
           <span>🎯 <b>长按中心按钮</b>往复蓄力，松手即转</span>
           <span>👆 <b>直接划动盘面</b>按手速双向甩转</span>
@@ -4550,6 +4627,9 @@
       const powerFill = document.getElementById('powerFill');
       const powerPercent = document.getElementById('powerPercent');
       const powerTier = document.getElementById('powerTier');
+      const wheelResetBtn = document.getElementById('wheelResetBtn');
+      const wheelResetText = document.getElementById('wheelResetText');
+      const wheelResetBadge = document.getElementById('wheelResetBadge');
 
       const liveBadge = document.getElementById('liveBadge');
       const liveStatusText = document.getElementById('liveStatusText');
@@ -5379,6 +5459,24 @@
           spinBtnMain.textContent = '按住';
           spinBtnSub.textContent = '蓄力开转';
           spinBtn.disabled = activeCount === 0;
+        }
+
+        if (wheelResetBtn) {
+          const excludedCount = Math.max(0, totalCount - activeCount);
+          const isShuffled = Boolean(state.shuffledOrderIds);
+          const needsReset = excludedCount > 0 || isShuffled;
+          wheelResetBtn.classList.toggle('has-excluded', needsReset);
+          wheelResetBtn.disabled = state.isSpinning;
+          if (excludedCount > 0) {
+            wheelResetText.textContent = '一键重置转盘 · 恢复全部排除项';
+            wheelResetBadge.textContent = `已排除 ${excludedCount} 项`;
+          } else if (isShuffled) {
+            wheelResetText.textContent = '一键重置转盘 · 还原默认排布';
+            wheelResetBadge.textContent = '已打乱顺序';
+          } else {
+            wheelResetText.textContent = '一键重置转盘 · 恢复全部选项';
+            wheelResetBadge.textContent = `全部 ${totalCount} 项就绪`;
+          }
         }
 
         updatePointerReadout(getSegmentAtPointer());
@@ -6567,24 +6665,29 @@
         rebuildSegments(false);
       }
 
-      restoreAllBtn.addEventListener('click', () => {
+      function handleRestoreAllOptions() {
         if (state.isSpinning) {
-          showToast('转盘旋转中，停稳后再恢复哦～');
+          showToast('转盘旋转中，停稳后再重置哦～');
           return;
         }
         const s = getCurrentScheme();
+        const hadShuffled = Boolean(state.shuffledOrderIds);
         state.shuffledOrderIds = null;
         if (s.excludedIds.length === 0) {
           rebuildSegments(false);
-          showToast(`全部 ${s.items.length} 个选项都已在转盘上啦～`);
+          showToast(hadShuffled ? '↺ 已还原默认转盘排布！' : `全部 ${s.items.length} 个选项都已在转盘上啦～`);
           return;
         }
+        const restoredCount = s.excludedIds.length;
         s.excludedIds = [];
         playToggleSound(false);
         saveState();
         rebuildSegments(false);
-        showToast(`已恢复全部 ${s.items.length} 个候选选项！`);
-      });
+        showToast(`↺ 已重置！恢复了 ${restoredCount} 个已排除选项，全部 ${s.items.length} 项就绪！`);
+      }
+
+      restoreAllBtn.addEventListener('click', handleRestoreAllOptions);
+      if (wheelResetBtn) wheelResetBtn.addEventListener('click', handleRestoreAllOptions);
 
       // Scene Quick Presets & Wheel Shuffle (Inspired by today-what-to-eat & Wheel of Names)
       function applyScenePreset(scene) {
